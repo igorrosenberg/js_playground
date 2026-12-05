@@ -20,19 +20,19 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "bootstrap": "4.5.0",
     "cheerio": "^1.2.0",
     "easytimer.js": "4.6.0",
-    "eslint": "^10.14.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-html": "^8.2.1",
     "finalhandler": "^2.1.1",
     "globals": "^17.14.0",
-    "html-validate": "^11.21.1",
-    "jquery": "3.7.1",
-    "konva": "10.9.1",
-    "playwright": "^1.65.0",
-    "prettier": "^3.9.10",
+    "html-validate": "^11.23.0",
+    "jquery": "3.8.0",
+    "konva": "10.11.0",
+    "playwright": "^1.65.1",
+    "prettier": "^3.10.1",
     "serve-static": "^2.2.1"
   },
   "repository": {
