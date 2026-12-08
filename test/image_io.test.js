@@ -28,23 +28,49 @@ async function drag(tab, from, to) {
     await tab.mouse.up();
 }
 
-test('the sample keeps its shape and a drag extracts the region at full resolution', async () => {
+test('edge detection finds the receipt and straightens it', async () => {
     const tab = await browser.newPage();
     try {
         await tab.goto(base + 'image_io.html', { waitUntil: 'load' });
         await tab.click('#sample_image');
-        await tab.waitForSelector('#log p:has-text("800 × 600")');
-        // 800 × 600 shrunk by half to fit 400 × 300.
+        await tab.waitForSelector('#log p:has-text("extracted")');
+        // 800 × 600 shrunk by half to fit 400 × 300, not stretched.
         assert.deepStrictEqual(await tab.$eval('#canvas', (c) => [c.width, c.height]), [400, 300]);
-
-        await drag(tab, { x: 50, y: 40 }, { x: 150, y: 90 });
-        const region = await tab.$eval('#region', (c) => [c.hidden, c.width, c.height]);
-        assert.strictEqual(region[0], false);
-        // 100 × 50 canvas pixels are 200 × 100 image pixels, give or take the canvas border.
-        assert.ok(Math.abs(region[1] - 200) <= 4, `width ${region[1]}`);
-        assert.ok(Math.abs(region[2] - 100) <= 4, `height ${region[2]}`);
+        // The receipt in receipt.jpg is about 300 × 515 px, tilted, with corners near these points.
+        const [hidden, width, height] = await tab.$eval('#region', (c) => [c.hidden, c.width, c.height]);
+        assert.strictEqual(hidden, false);
+        assert.ok(Math.abs(width - 300) <= 15, `width ${width}`);
+        assert.ok(Math.abs(height - 515) <= 15, `height ${height}`);
+        const corners = (await tab.textContent('#region_info'))
+            .match(/\((\d+), (\d+)\)/g)
+            .map((p) => p.match(/\d+/g).map(Number));
+        const expected = [
+            [292, 23],
+            [588, 68],
+            [508, 577],
+            [212, 532],
+        ];
+        corners.forEach(([x, y], i) => {
+            assert.ok(Math.hypot(x - expected[i][0], y - expected[i][1]) <= 12, `corner ${i}: ${x}, ${y}`);
+        });
         await tab.waitForSelector('#download:not([hidden])');
         assert.match(await tab.getAttribute('#download', 'href'), /^blob:/);
+    } finally {
+        await tab.close();
+    }
+});
+
+test('a drag replaces the detected region with a full-resolution crop', async () => {
+    const tab = await browser.newPage();
+    try {
+        await tab.goto(base + 'image_io.html', { waitUntil: 'load' });
+        await tab.click('#sample_image');
+        await tab.waitForSelector('#log p:has-text("extracted")');
+        await drag(tab, { x: 50, y: 40 }, { x: 150, y: 90 });
+        // 100 × 50 canvas pixels are 200 × 100 image pixels, give or take the canvas border.
+        const [width, height] = await tab.$eval('#region', (c) => [c.width, c.height]);
+        assert.ok(Math.abs(width - 200) <= 4, `width ${width}`);
+        assert.ok(Math.abs(height - 100) <= 4, `height ${height}`);
     } finally {
         await tab.close();
     }
