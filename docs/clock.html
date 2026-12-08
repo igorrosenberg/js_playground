@@ -4,46 +4,110 @@
         <meta charset="UTF-8" />
         <title>Clock</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta about="Just two clocks, possibly for lovers far apart" />
-        <link rel="stylesheet" href="lib/bootstrap.min.css" />
+        <meta name="description" content="Just two clocks, possibly for lovers far apart" />
+        <meta name="color-scheme" content="dark" />
         <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: grid;
+                place-items: center;
+                padding: 2rem 1rem;
+                font-family:
+                    system-ui,
+                    -apple-system,
+                    'Segoe UI',
+                    Roboto,
+                    sans-serif;
+                color: #e8ecf4;
+                background:
+                    radial-gradient(circle at 15% 20%, rgb(255 122 89 / 0.25), transparent 45%),
+                    radial-gradient(circle at 85% 80%, rgb(90 130 255 / 0.3), transparent 45%), #0f1220;
+            }
+
             #description {
                 display: none;
             }
 
-            div {
+            main {
+                width: min(100%, 56rem);
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+                gap: 1.5rem;
+            }
+
+            .clock {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                padding: 2.5rem 1.5rem;
                 text-align: center;
+                border-radius: 1.5rem;
+                background: rgb(255 255 255 / 0.06);
+                border: 1px solid rgb(255 255 255 / 0.12);
+                box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 0.35);
+                backdrop-filter: blur(12px);
+                overflow: hidden;
+            }
+
+            .clock::before {
+                content: '';
+                position: absolute;
+                inset: 0 0 auto;
+                height: 4px;
+                background: var(--accent);
+            }
+
+            #clock1 {
+                --accent: linear-gradient(90deg, #ff7a59, #ffb36b);
+            }
+
+            #clock2 {
+                --accent: linear-gradient(90deg, #5a82ff, #9b7bff);
             }
 
             .city {
-                font-size: 1rem;
+                font-size: 0.9rem;
+                font-weight: 600;
+                letter-spacing: 0.25em;
+                text-transform: uppercase;
+                opacity: 0.75;
+            }
+
+            /* The script adds the date before the time; show it underneath. */
+
+            .hm {
+                margin: 0.75rem 0;
+                font-size: clamp(2.75rem, 9vw, 4.5rem);
+                font-weight: 200;
+                line-height: 1;
+                font-variant-numeric: tabular-nums;
+                letter-spacing: 0.02em;
+                order: 1;
             }
 
             .day {
-                font-size: 2rem;
-            }
-
-            .hm {
-                font-size: 3rem;
-            }
-
-            .col-sm-6 {
-                border: 2px solid black;
+                font-size: 1rem;
+                font-variant-numeric: tabular-nums;
+                opacity: 0.6;
+                order: 2;
             }
         </style>
     </head>
     <body>
         <p id="description">
             Just two clocks, possibly for lovers far apart. The target time zone can be set in the parameters adding
-            ?clock1=America/New_York&clock2=Europe/Moscow The target city name can be set in the parameters adding
-            ?city1=SpringField&city2=Moskva
+            ?clock1=America/New_York&amp;clock2=Europe/Moscow The target city name can be set in the parameters adding
+            ?city1=SpringField&amp;city2=Moskva
         </p>
-        <div class="container">
-            <div class="row">
-                <div class="col-sm-6" id="clock1"></div>
-                <div class="col-sm-6" id="clock2"></div>
-            </div>
-        </div>
+        <main>
+            <section class="clock" id="clock1" aria-label="First clock"></section>
+            <section class="clock" id="clock2" aria-label="Second clock"></section>
+        </main>
 
         <script>
             window.addEventListener('load', pageFullyLoaded, false);
