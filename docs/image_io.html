@@ -4,7 +4,6 @@
         <meta charset="utf-8" />
         <title>Image I/O</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script src="lib/konva.min.js"></script>
         <style>
             body {
                 margin: 10px;
@@ -17,133 +16,267 @@
                 text-align: center;
             }
 
-            canvas {
-                border: 1px solid black;
-            }
-            .col {
-                float: left;
-                width: 49%;
-                margin: 0;
+            .columns {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+                gap: 20px;
             }
 
-            label {
+            .row {
+                display: grid;
+                grid-template-columns: 10em minmax(0, 1fr);
+                gap: 10px;
+                align-items: center;
                 margin-bottom: 10px;
             }
 
-            .xref {
-                font-size: 70%;
+            canvas {
+                display: block;
+                max-width: 100%;
+                border: 1px solid black;
             }
 
-            img.micro {
+            #canvas {
+                cursor: crosshair;
+                /* Let a finger drag a selection instead of scrolling the page. */
+                touch-action: none;
+            }
+
+            #sample_image {
+                justify-self: start;
+                width: min(232px, 100%);
+                padding: 0;
+                border: 1px solid #888;
+                cursor: pointer;
+            }
+
+            #sample_image img {
                 display: block;
-                max-width: 230px;
-                max-height: 230px;
-                width: auto;
+                width: 100%;
                 height: auto;
+            }
+
+            #log p {
+                margin: 2px 0;
+                font-family: monospace;
             }
         </style>
     </head>
-    <body id="body">
+    <body>
         <div class="header">
             <h1>Image I/O</h1>
             <p id="description">
-                Using `canvas` and `&lt;input type="file"&gt;`, extract a region from an image. Still work in progress!
+                Using <code>canvas</code> and <code>&lt;input type="file"&gt;</code>, extract a region from an image.
+                Still work in progress!
             </p>
         </div>
 
-        <div class="col">
+        <div class="columns">
             <div>
-                <h4>Instructions</h4>
+                <h2>Instructions</h2>
                 <ul>
-                    <li>Select an image.</li>
-                    <li>Border detection is applied. (not yet!)</li>
-                    <li>Then the greatest enclosing polygon (rectangle?) is extracted. (not yet!)</li>
+                    <li>Select an image, or click the sample receipt.</li>
+                    <li>Drag a rectangle over the image to extract that region.</li>
+                    <li>Download the region as a PNG.</li>
+                    <li>Border detection, to find the region automatically. (not yet!)</li>
                 </ul>
+
+                <h2>Data</h2>
+                <div class="row">
+                    <label for="input_file">Upload your own:</label>
+                    <input type="file" id="input_file" accept="image/*" />
+                </div>
+                <div class="row">
+                    <span>Or use this sample receipt:</span>
+                    <button type="button" id="sample_image">
+                        <img src="images/receipt.jpg" alt="Use the sample receipt on a wooden table" />
+                    </button>
+                </div>
+                <div class="row">
+                    <span>Check this out:</span>
+                    <a href="https://codepen.io/taylorcoffelt/pen/EsCcr">
+                        Javascript Edge Detection, A Pen By Taylor Coffelt
+                    </a>
+                </div>
             </div>
+
             <div>
-                <h4>Data</h4>
+                <h2>Image</h2>
+                <canvas width="400" height="300" id="canvas">Your browser cannot show a canvas.</canvas>
 
-                <label>
-                    <span class="col">Upload your own:</span>
-                    <input class="col" type="file" id="input_file" />
-                </label>
+                <h2>Extracted region</h2>
+                <canvas width="0" height="0" id="region" hidden></canvas>
+                <p id="region_info">Drag over the image to select a region.</p>
+                <p><a id="download" hidden>Download the region (PNG)</a></p>
 
-                <label>
-                    <span class="col">Or use this sample receipt:</span>
-                    <span class="col">
-                        <a href="#" id="existing_image">
-                            <img class="micro" src="images/receipt.jpg" alt="Sample receipt on a wooden table" />
-                        </a>
-                    </span>
-                </label>
-
-                <label>
-                    <span class="col">Check this out:</span>
-                    <span class="col">
-                        <a href="https://codepen.io/taylorcoffelt/pen/EsCcr">
-                            Javascript Edge Detection, A Pen By Taylor Coffelt
-                        </a>
-                    </span>
-                </label>
-            </div>
-        </div>
-
-        <div class="col">
-            <h4>Results</h4>
-            <div>
-                <canvas width="400" height="300" id="canvas" />
-            </div>
-            <div>
-                <h4>Log</h4>
+                <h2>Log</h2>
                 <div id="log"></div>
             </div>
         </div>
 
         <script>
-            // const URL = window.webkitURL || window.URL;
+            const MAX_WIDTH = 400;
+            const MAX_HEIGHT = 300;
 
-            window.onload = function () {
-                const input_file = document.getElementById('input_file');
-                input_file.addEventListener('change', handleInputFiles, false);
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const region = document.getElementById('region');
+            const regionInfo = document.getElementById('region_info');
+            const download = document.getElementById('download');
+            const logElem = document.getElementById('log');
 
-                const existing_image = document.getElementById('existing_image');
-                existing_image.addEventListener('click', handleExistingFile, false);
-            };
+            // The image as loaded, at full resolution, and how much it was shrunk to fit the canvas.
+            let source = null;
+            let scale = 1;
+            // The drag in progress, in canvas pixels.
+            let drag = null;
 
-            function handleExistingFile(e) {
-                my_log(e.target.src); //    was expecting e.target.children[0].src ?!
-                const ctx = document.getElementById('canvas').getContext('2d');
-                ctx.drawImage(e.target, 0, 0, ctx.canvas.width, ctx.canvas.height);
+            function log(text) {
+                const p = document.createElement('p');
+                p.textContent = text; // not innerHTML: a file name can contain markup
+                logElem.appendChild(p);
             }
 
-            function handleInputFiles(e) {
-                const file = e.target.files[0];
-                my_log(file.name);
-
+            function loadImage(url, name, onDone) {
                 const img = new Image();
-                img.onload = function () {
-                    const ctx = document.getElementById('canvas').getContext('2d');
-                    // scale canvas to image
-                    // ctx.canvas.width = img.width;
-                    // ctx.canvas.height = img.height;
-                    // draw image
-                    ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height);
+                img.onload = () => {
+                    showImage(img);
+                    log(`${name}: ${img.naturalWidth} × ${img.naturalHeight} px`);
+                    onDone?.();
                 };
-                const reader = new FileReader();
-                reader.onloadend = function () {
-                    img.src = reader.result;
+                img.onerror = () => {
+                    log(`${name}: not an image this browser can read`);
+                    onDone?.();
                 };
-                reader.readAsDataURL(file);
+                img.src = url;
             }
 
-            const my_log = (function () {
-                const logElem = document.getElementById('log');
-                return function (s) {
-                    const newElem = document.createElement('p');
-                    newElem.innerHTML = s;
-                    logElem.appendChild(newElem);
+            function showImage(img) {
+                source = img;
+                // Fit the image in MAX_WIDTH × MAX_HEIGHT without distorting it, and never enlarge it.
+                scale = Math.min(1, MAX_WIDTH / img.naturalWidth, MAX_HEIGHT / img.naturalHeight);
+                canvas.width = Math.round(img.naturalWidth * scale);
+                canvas.height = Math.round(img.naturalHeight * scale);
+                redraw();
+                clearRegion();
+            }
+
+            function redraw(rect) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                if (!source) return;
+                ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+                if (rect) {
+                    ctx.save();
+                    ctx.setLineDash([6, 4]);
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = 'red';
+                    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+                    ctx.restore();
+                }
+            }
+
+            // Pointer position in canvas pixels, even when CSS shrinks the canvas on a narrow screen.
+            function canvasPoint(e) {
+                const box = canvas.getBoundingClientRect();
+                const x = ((e.clientX - box.left) * canvas.width) / box.width;
+                const y = ((e.clientY - box.top) * canvas.height) / box.height;
+                return {
+                    x: Math.max(0, Math.min(canvas.width, x)),
+                    y: Math.max(0, Math.min(canvas.height, y)),
                 };
-            })();
+            }
+
+            function dragRect() {
+                return {
+                    x: Math.min(drag.x0, drag.x1),
+                    y: Math.min(drag.y0, drag.y1),
+                    w: Math.abs(drag.x1 - drag.x0),
+                    h: Math.abs(drag.y1 - drag.y0),
+                };
+            }
+
+            function clearRegion() {
+                region.hidden = true;
+                download.hidden = true;
+                if (download.href) URL.revokeObjectURL(download.href);
+                download.removeAttribute('href');
+                download.removeAttribute('download');
+                regionInfo.textContent = 'Drag over the image to select a region.';
+            }
+
+            // Copy the selection from the full-resolution image, not from the shrunk preview.
+            function extract(rect) {
+                const sx = Math.round(rect.x / scale);
+                const sy = Math.round(rect.y / scale);
+                const sw = Math.max(1, Math.round(rect.w / scale));
+                const sh = Math.max(1, Math.round(rect.h / scale));
+                region.width = sw;
+                region.height = sh;
+                region.getContext('2d').drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
+                region.hidden = false;
+                regionInfo.textContent = `${sw} × ${sh} px, from (${sx}, ${sy}) in the original image.`;
+                log(`region ${sw} × ${sh} at (${sx}, ${sy})`);
+
+                region.toBlob((blob) => {
+                    if (download.href) URL.revokeObjectURL(download.href);
+                    download.href = URL.createObjectURL(blob);
+                    download.download = 'region.png';
+                    download.hidden = false;
+                }, 'image/png');
+            }
+
+            document.getElementById('input_file').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return; // the file dialog was cancelled
+                if (!file.type.startsWith('image/')) {
+                    log(`${file.name}: not an image (${file.type || 'unknown type'})`);
+                    return;
+                }
+                // An object URL avoids copying the whole file into a base64 string like FileReader does.
+                const url = URL.createObjectURL(file);
+                loadImage(url, file.name, () => URL.revokeObjectURL(url));
+            });
+
+            document.getElementById('sample_image').addEventListener('click', (e) => {
+                // currentTarget is the button; target may be the <img> inside it.
+                const img = e.currentTarget.querySelector('img');
+                loadImage(img.src, 'sample receipt');
+            });
+
+            canvas.addEventListener('pointerdown', (e) => {
+                if (!source) return;
+                const p = canvasPoint(e);
+                drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+                canvas.setPointerCapture(e.pointerId);
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (!drag) return;
+                const p = canvasPoint(e);
+                drag.x1 = p.x;
+                drag.y1 = p.y;
+                redraw(dragRect());
+            });
+
+            function endDrag() {
+                if (!drag) return;
+                const rect = dragRect();
+                drag = null;
+                if (rect.w < 3 || rect.h < 3) {
+                    // A click, not a drag: drop the selection.
+                    redraw();
+                    clearRegion();
+                    return;
+                }
+                redraw(rect);
+                extract(rect);
+            }
+
+            canvas.addEventListener('pointerup', endDrag);
+            canvas.addEventListener('pointercancel', () => {
+                drag = null;
+                redraw();
+            });
         </script>
     </body>
 </html>
